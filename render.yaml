@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: tool-inventory-app
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: DB_SSL
+        value: true
+      - key: AUTO_MIGRATE
+        value: true
+      - key: DATABASE_URL
+        sync: false

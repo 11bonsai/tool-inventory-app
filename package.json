@@ -1,0 +1,24 @@
+{
+  "name": "tool-inventory-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloud-ready tool checkout and return management app for small teams.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "demo": "node demo-server.js",
+    "check": "node --check server.js && node --check demo-server.js && node --check public/app.js && node --check scripts/check-db.js && node --check scripts/migrate.js",
+    "db:check": "node scripts/check-db.js",
+    "db:migrate": "node scripts/migrate.js",
+    "smoke": "node scripts/smoke-test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}
