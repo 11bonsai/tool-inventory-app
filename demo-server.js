@@ -22,6 +22,33 @@ const materialStatusLabels = {
   discontinued: '廃番'
 };
 
+const jaCollator = new Intl.Collator('ja', {
+  numeric: true,
+  sensitivity: 'base'
+});
+
+function compareJapaneseText(a = '', b = '') {
+  return jaCollator.compare(String(a || ''), String(b || ''));
+}
+
+function compareToolNames(a, b) {
+  return compareJapaneseText(a.sortKey || a.name, b.sortKey || b.name)
+    || compareJapaneseText(a.name, b.name)
+    || compareJapaneseText(a.managementNumber, b.managementNumber)
+    || compareJapaneseText(a.id, b.id);
+}
+
+function compareMaterialNames(a, b) {
+  return compareJapaneseText(a.sortKey || a.name, b.sortKey || b.name)
+    || compareJapaneseText(a.name, b.name)
+    || compareJapaneseText(a.category, b.category)
+    || compareJapaneseText(a.id, b.id);
+}
+
+function compareMaterialsForList(a, b) {
+  return Number(b.isLowStock) - Number(a.isLowStock) || compareMaterialNames(a, b);
+}
+
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
 
@@ -34,19 +61,19 @@ const users = [
 ];
 
 const tools = [
-  tool('インパクトドライバー', 'T-001', '電動工具', '倉庫A 棚1', 'available', false, '18V。バッテリー確認。'),
-  tool('丸ノコ', 'T-002', '電動工具', '倉庫A 棚2', 'available', false, '刃の状態を確認して使用。'),
-  tool('レーザー墨出し器', 'T-003', '測定工具', '事務所キャビネット', 'available', true, '長期利用OK。三脚とセット。'),
-  tool('ハンマードリル', 'T-004', '電動工具', '倉庫B', 'repair', false, 'チャック部点検中。'),
-  tool('脚立 6尺', 'T-005', '仮設工具', '資材置場', 'available', true, '長期利用OK。滑り止め確認。'),
-  tool('トルクレンチ', 'T-006', '測定工具', '事務所キャビネット', 'unavailable', false, '校正期限切れ。')
+  tool('インパクトドライバー', 'いんぱくとどらいばー', 'T-001', '電動工具', '倉庫A 棚1', 'available', false, '18V。バッテリー確認。'),
+  tool('丸ノコ', 'まるのこ', 'T-002', '電動工具', '倉庫A 棚2', 'available', false, '刃の状態を確認して使用。'),
+  tool('レーザー墨出し器', 'れーざーすみだしき', 'T-003', '測定工具', '事務所キャビネット', 'available', true, '長期利用OK。三脚とセット。'),
+  tool('ハンマードリル', 'はんまーどりる', 'T-004', '電動工具', '倉庫B', 'repair', false, 'チャック部点検中。'),
+  tool('脚立 6尺', 'きゃたつ 6しゃく', 'T-005', '仮設工具', '資材置場', 'available', true, '長期利用OK。滑り止め確認。'),
+  tool('トルクレンチ', 'とるくれんち', 'T-006', '測定工具', '事務所キャビネット', 'unavailable', false, '校正期限切れ。')
 ];
 
 const materials = [
-  material('ビス 4x25', '消耗品', 120, '本', 30, '倉庫A 箱1', 'active', '内装用。'),
-  material('コーキング材 クリア', '接着・充填', 8, '本', 5, '倉庫A 棚3', 'active', '開封済みは別管理。'),
-  material('養生テープ', '養生材', 4, '巻', 6, '倉庫B', 'active', '在庫少なめ。'),
-  material('替刃 L型', '消耗品', 18, '枚', 10, '事務所引き出し', 'active', 'カッター用。')
+  material('ビス 4x25', 'びす 4x25', '消耗品', 120, '本', 30, '倉庫A 箱1', 'active', '内装用。'),
+  material('コーキング材 クリア', 'こーきんぐざい くりあ', '接着・充填', 8, '本', 5, '倉庫A 棚3', 'active', '開封済みは別管理。'),
+  material('養生テープ', 'ようじょうてーぷ', '養生材', 4, '巻', 6, '倉庫B', 'active', '在庫少なめ。'),
+  material('替刃 L型', 'かえば Lがた', '消耗品', 18, '枚', 10, '事務所引き出し', 'active', 'カッター用。')
 ];
 
 const loans = [];
@@ -54,12 +81,12 @@ const materialEvents = [];
 
 seedDemoLoans();
 
-function tool(name, managementNumber, category, storageLocation, status, longTermUse, memo) {
-  return { id: id(), name, managementNumber, category, storageLocation, status, longTermUse, memo, deletedAt: null, createdAt: now(), updatedAt: now() };
+function tool(name, sortKey, managementNumber, category, storageLocation, status, longTermUse, memo) {
+  return { id: id(), name, sortKey, managementNumber, category, storageLocation, status, longTermUse, memo, deletedAt: null, createdAt: now(), updatedAt: now() };
 }
 
-function material(name, category, currentStock, unit, minimumStock, storageLocation, status, memo) {
-  return { id: id(), name, category, currentStock, unit, minimumStock, storageLocation, status, memo, deletedAt: null, createdAt: now(), updatedAt: now() };
+function material(name, sortKey, category, currentStock, unit, minimumStock, storageLocation, status, memo) {
+  return { id: id(), name, sortKey, category, currentStock, unit, minimumStock, storageLocation, status, memo, deletedAt: null, createdAt: now(), updatedAt: now() };
 }
 
 function hoursAgo(hours) {
@@ -277,7 +304,6 @@ app.get('/api/tools', (req, res) => {
   const status = String(req.query.status || '');
   const category = String(req.query.category || '');
   const availability = String(req.query.availability || '');
-  const userId = String(req.query.userId || '');
   let rows = tools.filter((item) => !item.deletedAt).map(mapTool);
   if (q) rows = rows.filter((item) => matches(item.name, q) || matches(item.managementNumber, q) || matches(item.category, q));
   if (status === 'needs_attention') rows = rows.filter((item) => ['unavailable', 'repair'].includes(item.status));
@@ -285,16 +311,12 @@ app.get('/api/tools', (req, res) => {
   if (category) rows = rows.filter((item) => item.category === category);
   if (availability === 'available') rows = rows.filter((item) => !item.isCheckedOut && item.status === 'available');
   if (availability === 'checked_out') rows = rows.filter((item) => item.isCheckedOut);
-  rows.sort((a, b) => {
-    const self = Number(b.borrowerUserId === userId) - Number(a.borrowerUserId === userId);
-    if (self) return self;
-    return (b.lastUsedAt || '').localeCompare(a.lastUsedAt || '') || a.name.localeCompare(b.name, 'ja');
-  });
-  res.json({ tools: rows, categories: [...new Set(rows.map((item) => item.category).filter(Boolean))].sort() });
+  rows.sort(compareToolNames);
+  res.json({ tools: rows, categories: [...new Set(rows.map((item) => item.category).filter(Boolean))].sort(compareJapaneseText) });
 });
 
 app.post('/api/tools', requireActor, requireAdmin, (req, res) => {
-  const item = tool(req.body.name, req.body.managementNumber, req.body.category || '', req.body.storageLocation || '', req.body.status || 'available', req.body.longTermUse === true || req.body.longTermUse === 'true' || req.body.longTermUse === 'on', req.body.memo || '');
+  const item = tool(req.body.name, req.body.sortKey || req.body.sort_key || '', req.body.managementNumber, req.body.category || '', req.body.storageLocation || '', req.body.status || 'available', req.body.longTermUse === true || req.body.longTermUse === 'true' || req.body.longTermUse === 'on', req.body.memo || '');
   tools.push(item);
   res.status(201).json({ tool: mapTool(item) });
 });
@@ -304,6 +326,7 @@ app.put('/api/tools/:id', requireActor, requireAdmin, (req, res) => {
   if (!item) return res.status(404).json({ error: '工具が見つかりません。' });
   Object.assign(item, {
     name: req.body.name,
+    sortKey: req.body.sortKey || req.body.sort_key || '',
     managementNumber: req.body.managementNumber,
     category: req.body.category || '',
     storageLocation: req.body.storageLocation || '',
@@ -401,12 +424,12 @@ app.get('/api/materials', (req, res) => {
   if (status) rows = rows.filter((item) => item.status === status);
   if (category) rows = rows.filter((item) => item.category === category);
   if (lowStockOnly) rows = rows.filter((item) => item.isLowStock);
-  rows.sort((a, b) => Number(b.isLowStock) - Number(a.isLowStock) || (b.lastUsedAt || '').localeCompare(a.lastUsedAt || '') || a.name.localeCompare(b.name, 'ja'));
-  res.json({ materials: rows, categories: [...new Set(rows.map((item) => item.category).filter(Boolean))].sort() });
+  rows.sort(compareMaterialsForList);
+  res.json({ materials: rows, categories: [...new Set(rows.map((item) => item.category).filter(Boolean))].sort(compareJapaneseText) });
 });
 
 app.post('/api/materials', requireActor, requireAdmin, (req, res) => {
-  const item = material(req.body.name, req.body.category || '', Number(req.body.currentStock || 0), req.body.unit || '', Number(req.body.minimumStock || 0), req.body.storageLocation || '', req.body.status || 'active', req.body.memo || '');
+  const item = material(req.body.name, req.body.sortKey || req.body.sort_key || '', req.body.category || '', Number(req.body.currentStock || 0), req.body.unit || '', Number(req.body.minimumStock || 0), req.body.storageLocation || '', req.body.status || 'active', req.body.memo || '');
   materials.push(item);
   res.status(201).json({ material: mapMaterial(item) });
 });
@@ -417,6 +440,7 @@ app.put('/api/materials/:id', requireActor, requireAdmin, (req, res) => {
   const before = Number(item.currentStock);
   Object.assign(item, {
     name: req.body.name,
+    sortKey: req.body.sortKey || req.body.sort_key || '',
     category: req.body.category || '',
     currentStock: Number(req.body.currentStock || 0),
     unit: req.body.unit || '',

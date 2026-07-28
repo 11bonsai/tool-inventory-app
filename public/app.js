@@ -342,8 +342,9 @@ function metric(label, value, shortcut = '') {
 
 function renderBorrow() {
   const availableTools = state.tools.filter((tool) => tool.status === 'available' && !tool.isCheckedOut);
+  const selectedCount = state.selectedBorrowIds.size;
   return `
-    <section class="section">
+    <section class="section borrow-section">
       <div class="panel">
         <h2 class="panel-title">工具を持ち出す</h2>
         ${renderFilters()}
@@ -351,15 +352,21 @@ function renderBorrow() {
           <input type="checkbox" data-borrow-long-term ${state.borrowLongTermUse ? 'checked' : ''} />
           <span>今回の持ち出しは長期として扱う（24時間以上でも長時間警告から除外）</span>
         </label>
-        <div class="actions" style="margin-top:10px">
-          <button data-action="borrow-selected" ${state.selectedBorrowIds.size ? '' : 'disabled'}>
-            選択した工具を持ち出し (${state.selectedBorrowIds.size})
-          </button>
-          <button class="secondary" data-action="clear-borrow-selection">選択解除</button>
-        </div>
       </div>
       <div class="grid two">
         ${availableTools.map((tool) => renderToolCard(tool, { selectableBorrow: true })).join('') || '<div class="empty">条件に合う持ち出し可能工具がありません。</div>'}
+      </div>
+      <div class="borrow-action-bar">
+        <div>
+          <strong>${selectedCount}件選択中</strong>
+          <div class="muted">複数選択した工具をまとめて持ち出せます。</div>
+        </div>
+        <div class="actions">
+          <button data-action="borrow-selected" ${selectedCount ? '' : 'disabled'}>
+            選択した工具を持ち出し (${selectedCount})
+          </button>
+          <button class="secondary" data-action="clear-borrow-selection" ${selectedCount ? '' : 'disabled'}>選択解除</button>
+        </div>
       </div>
     </section>
   `;
@@ -547,6 +554,7 @@ function renderMaterialForm(material) {
   return `
     <form class="form-grid" data-form="material">
       <label>材料名<input name="name" value="${h(material?.name || '')}" required /></label>
+      <label>フリガナ（並び順）<input name="sortKey" value="${h(material?.sortKey || '')}" placeholder="例：びす、ようじょうてーぷ" /></label>
       <label>カテゴリ<input name="category" value="${h(material?.category || '')}" /></label>
       <label>現在庫<input name="currentStock" type="number" min="0" step="0.01" value="${h(material?.currentStock ?? 0)}" required /></label>
       <label>単位<input name="unit" value="${h(material?.unit || '')}" placeholder="本、巻、枚など" /></label>
@@ -806,6 +814,7 @@ function renderToolForm(tool) {
   return `
     <form class="form-grid" data-form="tool">
       <label>工具名<input name="name" value="${h(tool?.name || '')}" required /></label>
+      <label>フリガナ（並び順）<input name="sortKey" value="${h(tool?.sortKey || '')}" placeholder="例：まるのこ、きゃたつ" /></label>
       <label>管理番号<input name="managementNumber" value="${h(tool?.managementNumber || '')}" required /></label>
       <label>カテゴリ<input name="category" value="${h(tool?.category || '')}" /></label>
       <label>保管場所<input name="storageLocation" value="${h(tool?.storageLocation || '')}" /></label>

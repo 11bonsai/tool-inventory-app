@@ -386,6 +386,34 @@ button.selected-action {
   gap: 8px;
 }
 
+.borrow-section {
+  padding-bottom: 96px;
+}
+
+.borrow-action-bar {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 20;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(23, 32, 36, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+.borrow-action-bar .actions {
+  flex: 0 0 auto;
+}
+
 .filters {
   display: grid;
   gap: 8px;
@@ -561,6 +589,28 @@ th {
 
   .actions button {
     flex: 1 1 130px;
+  }
+
+  .borrow-section {
+    padding-bottom: 132px;
+  }
+
+  .borrow-action-bar {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    display: grid;
+    gap: 10px;
+  }
+
+  .borrow-action-bar .actions {
+    display: grid;
+    grid-template-columns: 1fr 0.55fr;
+  }
+
+  .borrow-action-bar .actions button {
+    width: 100%;
+    min-width: 0;
   }
 
   .card-head {

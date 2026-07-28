@@ -26,6 +26,35 @@ const materialStatusLabels = {
   discontinued: '廃番'
 };
 
+const jaCollator = new Intl.Collator('ja', {
+  numeric: true,
+  sensitivity: 'base'
+});
+
+function compareJapaneseText(a = '', b = '') {
+  return jaCollator.compare(String(a || ''), String(b || ''));
+}
+
+function compareToolNames(a, b) {
+  return compareJapaneseText(a.sort_key || a.sortKey || a.name, b.sort_key || b.sortKey || b.name)
+    || compareJapaneseText(a.name, b.name)
+    || compareJapaneseText(a.management_number, b.management_number)
+    || compareJapaneseText(a.id, b.id);
+}
+
+function compareMaterialNames(a, b) {
+  return compareJapaneseText(a.sort_key || a.sortKey || a.name, b.sort_key || b.sortKey || b.name)
+    || compareJapaneseText(a.name, b.name)
+    || compareJapaneseText(a.category, b.category)
+    || compareJapaneseText(a.id, b.id);
+}
+
+function compareMaterialsForList(a, b) {
+  const aLowStock = Number(a.current_stock ?? a.currentStock ?? 0) <= Number(a.minimum_stock ?? a.minimumStock ?? 0);
+  const bLowStock = Number(b.current_stock ?? b.currentStock ?? 0) <= Number(b.minimum_stock ?? b.minimumStock ?? 0);
+  return Number(bLowStock) - Number(aLowStock) || compareMaterialNames(a, b);
+}
+
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
@@ -85,6 +114,7 @@ function mapTool(row) {
   return {
     id: row.id,
     name: row.name,
+    sortKey: row.sort_key,
     managementNumber: row.management_number,
     category: row.category,
     storageLocation: row.storage_location,
@@ -133,6 +163,7 @@ function mapMaterial(row) {
   return {
     id: row.id,
     name: row.name,
+    sortKey: row.sort_key,
     category: row.category,
     currentStock,
     unit: row.unit,
@@ -211,18 +242,18 @@ async function initDb() {
   const toolCount = await pool.query('SELECT COUNT(*)::int AS count FROM tools WHERE deleted_at IS NULL');
   if (toolCount.rows[0].count === 0) {
     const tools = [
-      ['インパクトドライバー', 'T-001', '電動工具', '倉庫A 棚1', 'available', false, '18V。バッテリー確認。'],
-      ['丸ノコ', 'T-002', '電動工具', '倉庫A 棚2', 'available', false, '刃の状態を確認して使用。'],
-      ['レーザー墨出し器', 'T-003', '測定工具', '事務所キャビネット', 'available', true, '長期利用OK。三脚とセット。'],
-      ['ハンマードリル', 'T-004', '電動工具', '倉庫B', 'repair', false, 'チャック部点検中。'],
-      ['脚立 6尺', 'T-005', '仮設工具', '資材置場', 'available', true, '長期利用OK。滑り止め確認。'],
-      ['トルクレンチ', 'T-006', '測定工具', '事務所キャビネット', 'unavailable', false, '校正期限切れ。']
+      ['インパクトドライバー', 'いんぱくとどらいばー', 'T-001', '電動工具', '倉庫A 棚1', 'available', false, '18V。バッテリー確認。'],
+      ['丸ノコ', 'まるのこ', 'T-002', '電動工具', '倉庫A 棚2', 'available', false, '刃の状態を確認して使用。'],
+      ['レーザー墨出し器', 'れーざーすみだしき', 'T-003', '測定工具', '事務所キャビネット', 'available', true, '長期利用OK。三脚とセット。'],
+      ['ハンマードリル', 'はんまーどりる', 'T-004', '電動工具', '倉庫B', 'repair', false, 'チャック部点検中。'],
+      ['脚立 6尺', 'きゃたつ 6しゃく', 'T-005', '仮設工具', '資材置場', 'available', true, '長期利用OK。滑り止め確認。'],
+      ['トルクレンチ', 'とるくれんち', 'T-006', '測定工具', '事務所キャビネット', 'unavailable', false, '校正期限切れ。']
     ];
     for (const tool of tools) {
       await pool.query(
         `INSERT INTO tools
-          (id, name, management_number, category, storage_location, status, long_term_use, memo)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          (id, name, sort_key, management_number, category, storage_location, status, long_term_use, memo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [id(), ...tool]
       );
     }
@@ -231,16 +262,16 @@ async function initDb() {
   const materialCount = await pool.query('SELECT COUNT(*)::int AS count FROM materials WHERE deleted_at IS NULL');
   if (materialCount.rows[0].count === 0) {
     const materials = [
-      ['ビス 4x25', '消耗品', 120, '本', 30, '倉庫A 箱1', 'active', '内装用。'],
-      ['コーキング材 クリア', '接着・充填', 8, '本', 5, '倉庫A 棚3', 'active', '開封済みは別管理。'],
-      ['養生テープ', '養生材', 4, '巻', 6, '倉庫B', 'active', '在庫少なめ。'],
-      ['替刃 L型', '消耗品', 18, '枚', 10, '事務所引き出し', 'active', 'カッター用。']
+      ['ビス 4x25', 'びす 4x25', '消耗品', 120, '本', 30, '倉庫A 箱1', 'active', '内装用。'],
+      ['コーキング材 クリア', 'こーきんぐざい くりあ', '接着・充填', 8, '本', 5, '倉庫A 棚3', 'active', '開封済みは別管理。'],
+      ['養生テープ', 'ようじょうてーぷ', '養生材', 4, '巻', 6, '倉庫B', 'active', '在庫少なめ。'],
+      ['替刃 L型', 'かえば Lがた', '消耗品', 18, '枚', 10, '事務所引き出し', 'active', 'カッター用。']
     ];
     for (const material of materials) {
       await pool.query(
         `INSERT INTO materials
-          (id, name, category, current_stock, unit, minimum_stock, storage_location, status, memo)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          (id, name, sort_key, category, current_stock, unit, minimum_stock, storage_location, status, memo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
         [id(), ...material]
       );
     }
@@ -333,7 +364,6 @@ app.get('/api/tools', requireDb, async (req, res, next) => {
     const status = String(req.query.status || '');
     const category = String(req.query.category || '');
     const availability = String(req.query.availability || '');
-    const userId = String(req.query.userId || '');
 
     const { rows } = await pool.query(
       `WITH active_loans AS (
@@ -367,15 +397,11 @@ app.get('/api/tools', requireDb, async (req, res, next) => {
            OR ($4 = 'checked_out' AND al.id IS NOT NULL)
            OR ($4 = 'available' AND al.id IS NULL AND t.status = 'available')
          )
-       ORDER BY
-         CASE WHEN $5 <> '' AND al.borrower_user_id = $5 THEN 0 ELSE 1 END,
-         CASE WHEN al.id IS NULL AND t.status = 'available' THEN 0 ELSE 1 END,
-         us.last_used_at DESC NULLS LAST,
-         us.usage_count DESC,
-         t.name ASC`,
-      [q, status, category, availability, userId]
+       ORDER BY t.name ASC, t.management_number ASC`,
+      [q, status, category, availability]
     );
-    const categories = [...new Set(rows.map((row) => row.category).filter(Boolean))].sort();
+    rows.sort(compareToolNames);
+    const categories = [...new Set(rows.map((row) => row.category).filter(Boolean))].sort(compareJapaneseText);
     res.json({ tools: rows.map(mapTool), categories });
   } catch (error) {
     next(error);
@@ -387,10 +413,10 @@ app.post('/api/tools', requireDb, requireActor, requireAdmin, async (req, res, n
     const tool = normalizeTool(req.body);
     const { rows } = await pool.query(
       `INSERT INTO tools
-        (id, name, management_number, category, storage_location, status, long_term_use, memo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        (id, name, sort_key, management_number, category, storage_location, status, long_term_use, memo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
-      [id(), tool.name, tool.managementNumber, tool.category, tool.storageLocation, tool.status, tool.longTermUse, tool.memo]
+      [id(), tool.name, tool.sortKey, tool.managementNumber, tool.category, tool.storageLocation, tool.status, tool.longTermUse, tool.memo]
     );
     res.status(201).json({ tool: mapTool(rows[0]) });
   } catch (error) {
@@ -404,10 +430,10 @@ app.put('/api/tools/:id', requireDb, requireActor, requireAdmin, async (req, res
     const { rows } = await pool.query(
       `UPDATE tools
        SET name = $1, management_number = $2, category = $3, storage_location = $4,
-           status = $5, long_term_use = $6, memo = $7, updated_at = NOW()
-       WHERE id = $8 AND deleted_at IS NULL
+           status = $5, long_term_use = $6, sort_key = $7, memo = $8, updated_at = NOW()
+       WHERE id = $9 AND deleted_at IS NULL
        RETURNING *`,
-      [tool.name, tool.managementNumber, tool.category, tool.storageLocation, tool.status, tool.longTermUse, tool.memo, req.params.id]
+      [tool.name, tool.managementNumber, tool.category, tool.storageLocation, tool.status, tool.longTermUse, tool.sortKey, tool.memo, req.params.id]
     );
     if (!rows[0]) return res.status(404).json({ error: '工具が見つかりません。' });
     res.json({ tool: mapTool(rows[0]) });
@@ -439,6 +465,7 @@ function normalizeTool(body) {
     : 'available';
   const tool = {
     name: String(body.name || '').trim(),
+    sortKey: String(body.sortKey || body.sort_key || '').trim(),
     managementNumber: String(body.managementNumber || '').trim(),
     category: String(body.category || '').trim(),
     storageLocation: String(body.storageLocation || '').trim(),
@@ -611,6 +638,7 @@ function normalizeMaterial(body) {
   const minimumStock = Number(body.minimumStock ?? body.minimum_stock ?? 0);
   const material = {
     name: String(body.name || '').trim(),
+    sortKey: String(body.sortKey || body.sort_key || '').trim(),
     category: String(body.category || '').trim(),
     currentStock,
     unit: String(body.unit || '').trim(),
@@ -658,14 +686,11 @@ app.get('/api/materials', requireDb, async (req, res, next) => {
          AND ($2 = '' OR m.status = $2)
          AND ($3 = '' OR m.category = $3)
          AND ($4 = FALSE OR m.current_stock <= m.minimum_stock)
-       ORDER BY
-         CASE WHEN m.current_stock <= m.minimum_stock THEN 0 ELSE 1 END,
-         us.last_used_at DESC NULLS LAST,
-         us.usage_count DESC,
-         m.name ASC`,
+       ORDER BY m.name ASC`,
       [q, status, category, lowStockOnly]
     );
-    const categories = [...new Set(rows.map((row) => row.category).filter(Boolean))].sort();
+    rows.sort(compareMaterialsForList);
+    const categories = [...new Set(rows.map((row) => row.category).filter(Boolean))].sort(compareJapaneseText);
     res.json({ materials: rows.map(mapMaterial), categories });
   } catch (error) {
     next(error);
@@ -677,12 +702,13 @@ app.post('/api/materials', requireDb, requireActor, requireAdmin, async (req, re
     const material = normalizeMaterial(req.body);
     const { rows } = await pool.query(
       `INSERT INTO materials
-        (id, name, category, current_stock, unit, minimum_stock, storage_location, status, memo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        (id, name, sort_key, category, current_stock, unit, minimum_stock, storage_location, status, memo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
         id(),
         material.name,
+        material.sortKey,
         material.category,
         material.currentStock,
         material.unit,
@@ -715,8 +741,8 @@ app.put('/api/materials/:id', requireDb, requireActor, requireAdmin, async (req,
       `UPDATE materials
        SET name = $1, category = $2, current_stock = $3, unit = $4,
            minimum_stock = $5, storage_location = $6, status = $7,
-           memo = $8, updated_at = NOW()
-       WHERE id = $9 AND deleted_at IS NULL
+           sort_key = $8, memo = $9, updated_at = NOW()
+       WHERE id = $10 AND deleted_at IS NULL
        RETURNING *`,
       [
         material.name,
@@ -726,6 +752,7 @@ app.put('/api/materials/:id', requireDb, requireActor, requireAdmin, async (req,
         material.minimumStock,
         material.storageLocation,
         material.status,
+        material.sortKey,
         material.memo,
         req.params.id
       ]
