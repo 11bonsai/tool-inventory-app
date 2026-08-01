@@ -418,12 +418,13 @@ app.get('/api/materials', (req, res) => {
   const q = String(req.query.q || '').trim();
   const status = String(req.query.status || '');
   const category = String(req.query.category || '');
-  const lowStockOnly = String(req.query.lowStockOnly || '') === 'true';
+  const stockState = String(req.query.stockState || (String(req.query.lowStockOnly || '') === 'true' ? 'low' : ''));
   let rows = materials.filter((item) => !item.deletedAt).map(mapMaterial);
   if (q) rows = rows.filter((item) => matches(item.name, q) || matches(item.category, q) || matches(item.storageLocation, q));
   if (status) rows = rows.filter((item) => item.status === status);
   if (category) rows = rows.filter((item) => item.category === category);
-  if (lowStockOnly) rows = rows.filter((item) => item.isLowStock);
+  if (stockState === 'low') rows = rows.filter((item) => item.isLowStock);
+  if (stockState === 'available') rows = rows.filter((item) => !item.isLowStock);
   rows.sort(compareMaterialsForList);
   res.json({ materials: rows, categories: [...new Set(rows.map((item) => item.category).filter(Boolean))].sort(compareJapaneseText) });
 });

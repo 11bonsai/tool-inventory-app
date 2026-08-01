@@ -670,7 +670,7 @@ app.get('/api/materials', requireDb, async (req, res, next) => {
     const q = `%${String(req.query.q || '').trim()}%`;
     const status = String(req.query.status || '');
     const category = String(req.query.category || '');
-    const lowStockOnly = String(req.query.lowStockOnly || '') === 'true';
+    const stockState = String(req.query.stockState || (String(req.query.lowStockOnly || '') === 'true' ? 'low' : ''));
     const { rows } = await pool.query(
       `WITH usage_stats AS (
          SELECT material_id, COUNT(*) AS usage_count, MAX(created_at) AS last_used_at
@@ -685,9 +685,13 @@ app.get('/api/materials', requireDb, async (req, res, next) => {
          AND ($1 = '%%' OR m.name ILIKE $1 OR m.category ILIKE $1 OR m.storage_location ILIKE $1)
          AND ($2 = '' OR m.status = $2)
          AND ($3 = '' OR m.category = $3)
-         AND ($4 = FALSE OR m.current_stock <= m.minimum_stock)
+         AND (
+           $4 = ''
+           OR ($4 = 'low' AND m.current_stock <= m.minimum_stock)
+           OR ($4 = 'available' AND m.current_stock > m.minimum_stock)
+         )
        ORDER BY m.name ASC`,
-      [q, status, category, lowStockOnly]
+      [q, status, category, stockState]
     );
     rows.sort(compareMaterialsForList);
     const categories = [...new Set(rows.map((row) => row.category).filter(Boolean))].sort(compareJapaneseText);

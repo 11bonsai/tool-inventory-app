@@ -62,7 +62,7 @@ const state = {
     q: '',
     status: '',
     category: '',
-    lowStockOnly: ''
+    stockState: ''
   },
   materialEventFilters: {
     q: '',
@@ -114,6 +114,17 @@ function currentUserIsAdmin() {
   return state.currentUser?.role === 'admin';
 }
 
+function compareToolsByUsageAndRecency(a, b) {
+  const usageDifference = Number(b.usageCount || 0) - Number(a.usageCount || 0);
+  if (usageDifference) return usageDifference;
+
+  const aLastUsed = a.lastUsedAt ? new Date(a.lastUsedAt).getTime() : 0;
+  const bLastUsed = b.lastUsedAt ? new Date(b.lastUsedAt).getTime() : 0;
+  if (aLastUsed !== bLastUsed) return bLastUsed - aLastUsed;
+
+  return String(a.sortKey || a.name).localeCompare(String(b.sortKey || b.name), 'ja');
+}
+
 async function boot() {
   try {
     const usersData = await api('/api/users');
@@ -148,7 +159,7 @@ async function refreshData() {
   if (state.materialFilters.q) materialParams.set('q', state.materialFilters.q);
   if (state.materialFilters.status) materialParams.set('status', state.materialFilters.status);
   if (state.materialFilters.category) materialParams.set('category', state.materialFilters.category);
-  if (state.materialFilters.lowStockOnly) materialParams.set('lowStockOnly', 'true');
+  if (state.materialFilters.stockState) materialParams.set('stockState', state.materialFilters.stockState);
 
   const allToolParams = new URLSearchParams();
   if (state.currentUser) allToolParams.set('userId', state.currentUser.id);
@@ -217,8 +228,8 @@ function render() {
     ['return', '返却'],
     ['currentStatus', '持出状況'],
     ['tools', '工具管理'],
-    ['materials', '材料'],
-    ['materialHistory', '材料履歴'],
+    ['materials', '資機材'],
+    ['materialHistory', '資機材履歴'],
     ['history', '履歴'],
     ['toolHistory', '工具別履歴'],
     ['reports', '集計'],
@@ -282,15 +293,19 @@ function renderHome() {
     return hours >= 24 && !loan.longTermUse && !tool?.longTermUse;
   });
   const lowStockMaterials = state.materials.filter((material) => material.isLowStock);
+  const frequentlyUsedTools = dashboardTools
+    .filter((tool) => !tool.isCheckedOut && tool.status === 'available')
+    .sort(compareToolsByUsageAndRecency)
+    .slice(0, 6);
   return `
     <section class="section">
       <div class="grid three">
-        ${metric('自分の持ち出し中', `${ownLoans.length}件`, 'own-loans')}
+        ${metric('自分が持ち出し中の工具', `${ownLoans.length}件`, 'own-loans')}
         ${metric('持ち出し可能', `${available}件`, 'available-tools')}
-        ${metric('在庫が少ない材料', `${lowStockMaterials.length}件`, 'low-stock-materials')}
+        ${metric('在庫が少ない資機材', `${lowStockMaterials.length}件`, 'low-stock-materials')}
       </div>
       <div class="grid three">
-        ${metric('全体の持ち出し中', `${checkedOut}件`, 'checked-out-tools')}
+        ${metric('全員が持ち出し中の工具', `${checkedOut}件`, 'checked-out-tools')}
         ${metric('使用不可・修理中工具', `${problemTools.length}件`, 'problem-tools')}
         ${metric('現在の利用者', h(state.currentUser.name), 'change-user')}
       </div>
@@ -302,7 +317,7 @@ function renderHome() {
       ` : ''}
       ${lowStockMaterials.length ? `
         <div class="notice warn">
-          <strong>在庫が少ない材料</strong><br />
+          <strong>在庫が少ない資機材</strong><br />
           ${lowStockMaterials.map((material) => `${h(material.name)}：${formatStock(material)} / 最低 ${h(material.minimumStock)}${h(material.unit)}`).join('<br />')}
         </div>
       ` : ''}
@@ -319,11 +334,11 @@ function renderHome() {
           <button class="secondary" data-tab="borrow">持ち出し画面へ</button>
         </div>
         <div class="grid two">
-          ${dashboardTools.filter((tool) => !tool.isCheckedOut && tool.status === 'available').slice(0, 6).map(renderToolCard).join('') || '<div class="empty">持ち出し可能な工具がありません。</div>'}
+          ${frequentlyUsedTools.map(renderToolCard).join('') || '<div class="empty">持ち出し可能な工具がありません。</div>'}
         </div>
       </div>
       <div class="notice">
-        集計、CSV出力は次段階で追加しやすいように、工具・材料の履歴をPostgreSQLに蓄積します。
+        集計、CSV出力は次段階で追加しやすいように、工具・資機材の履歴をPostgreSQLに蓄積します。
       </div>
     </section>
   `;
@@ -341,7 +356,9 @@ function metric(label, value, shortcut = '') {
 }
 
 function renderBorrow() {
-  const availableTools = state.tools.filter((tool) => tool.status === 'available' && !tool.isCheckedOut);
+  const availableTools = state.tools
+    .filter((tool) => tool.status === 'available' && !tool.isCheckedOut)
+    .sort(compareToolsByUsageAndRecency);
   const selectedCount = state.selectedBorrowIds.size;
   return `
     <section class="section borrow-section">
@@ -513,19 +530,19 @@ function renderMaterials() {
     <section class="section">
       ${currentUserIsAdmin() ? `
         <div class="panel">
-          <h2 class="panel-title">${editing ? '材料を編集' : '材料を登録'}</h2>
+          <h2 class="panel-title">${editing ? '資機材を編集' : '資機材を登録'}</h2>
           ${renderMaterialForm(editing)}
         </div>
       ` : ''}
       <div class="panel">
         <div class="split">
-          <h2 class="panel-title">材料在庫</h2>
-          <button class="secondary" data-tab="materialHistory">材料履歴へ</button>
+          <h2 class="panel-title">資機材在庫</h2>
+          <button class="secondary" data-tab="materialHistory">資機材履歴へ</button>
         </div>
         ${renderMaterialFilters()}
       </div>
       <div class="grid two">
-        ${state.materials.map(renderMaterialCard).join('') || '<div class="empty">条件に合う材料がありません。</div>'}
+        ${state.materials.map(renderMaterialCard).join('') || '<div class="empty">条件に合う資機材がありません。</div>'}
       </div>
     </section>
   `;
@@ -534,17 +551,18 @@ function renderMaterials() {
 function renderMaterialFilters() {
   return `
     <div class="filters">
-      <input data-material-filter="q" placeholder="材料名・カテゴリ・保管場所で検索" value="${h(state.materialFilters.q)}" />
+      <input data-material-filter="q" placeholder="資機材名・カテゴリ・保管場所で検索" value="${h(state.materialFilters.q)}" />
       <select data-material-filter="category">
         <option value="">カテゴリすべて</option>
         ${state.materialCategories.map((category) => `<option value="${h(category)}" ${state.materialFilters.category === category ? 'selected' : ''}>${h(category)}</option>`).join('')}
       </select>
-      <select data-material-filter="lowStockOnly">
+      <select data-material-filter="stockState">
         <option value="">在庫状態すべて</option>
-        <option value="true" ${state.materialFilters.lowStockOnly ? 'selected' : ''}>在庫不足のみ</option>
+        <option value="available" ${state.materialFilters.stockState === 'available' ? 'selected' : ''}>在庫有</option>
+        <option value="low" ${state.materialFilters.stockState === 'low' ? 'selected' : ''}>在庫少</option>
       </select>
       <select data-material-filter="status">
-        <option value="">状態すべて</option>
+        <option value="">取扱設定すべて</option>
         ${materialStatusOptions.map(([value, label]) => `<option value="${value}" ${state.materialFilters.status === value ? 'selected' : ''}>${label}</option>`).join('')}
       </select>
     </div>`;
@@ -553,14 +571,14 @@ function renderMaterialFilters() {
 function renderMaterialForm(material) {
   return `
     <form class="form-grid" data-form="material">
-      <label>材料名<input name="name" value="${h(material?.name || '')}" required /></label>
+      <label>資機材名<input name="name" value="${h(material?.name || '')}" required /></label>
       <label>フリガナ（並び順）<input name="sortKey" value="${h(material?.sortKey || '')}" placeholder="例：びす、ようじょうてーぷ" /></label>
       <label>カテゴリ<input name="category" value="${h(material?.category || '')}" /></label>
       <label>現在庫<input name="currentStock" type="number" min="0" step="0.01" value="${h(material?.currentStock ?? 0)}" required /></label>
       <label>単位<input name="unit" value="${h(material?.unit || '')}" placeholder="本、巻、枚など" /></label>
       <label>最低在庫数<input name="minimumStock" type="number" min="0" step="0.01" value="${h(material?.minimumStock ?? 0)}" /></label>
       <label>保管場所<input name="storageLocation" value="${h(material?.storageLocation || '')}" /></label>
-      <label>状態
+      <label>取扱設定
         <select name="status">
           ${materialStatusOptions.map(([value, label]) => `<option value="${value}" ${material?.status === value ? 'selected' : ''}>${label}</option>`).join('')}
         </select>
@@ -588,7 +606,7 @@ function renderMaterialCard(material) {
             <span>${h(material.storageLocation || '保管場所未設定')}</span>
           </div>
         </div>
-        <span class="chip ${material.isLowStock ? 'warn' : 'ok'}">${h(material.statusLabel)}</span>
+        <span class="chip ${material.isLowStock ? 'warn' : 'ok'}">${material.isLowStock ? '在庫少' : '在庫有'}</span>
       </div>
       <div class="split">
         <div>
@@ -631,11 +649,11 @@ function renderMaterialHistory() {
     <section class="section">
       <div class="panel">
         <div class="split">
-          <h2 class="panel-title">材料在庫変更履歴</h2>
+          <h2 class="panel-title">資機材在庫変更履歴</h2>
           <button class="secondary" data-action="load-material-events">検索</button>
         </div>
         <div class="filters">
-          <input data-material-event-filter="q" placeholder="材料名・カテゴリ" value="${h(state.materialEventFilters.q)}" />
+          <input data-material-event-filter="q" placeholder="資機材名・カテゴリ" value="${h(state.materialEventFilters.q)}" />
           <input data-material-event-filter="user" placeholder="操作した利用者" value="${h(state.materialEventFilters.user)}" />
           <select data-material-event-filter="eventType">
             <option value="">操作すべて</option>
@@ -652,12 +670,12 @@ function renderMaterialHistory() {
 }
 
 function renderMaterialEventsTable() {
-  if (!state.materialEvents.length) return '<div class="empty">検索ボタンで材料履歴を表示します。</div>';
+  if (!state.materialEvents.length) return '<div class="empty">検索ボタンで資機材履歴を表示します。</div>';
   return `
     <table>
       <thead>
         <tr>
-          <th>材料</th><th>操作</th><th>利用者</th><th>日時</th><th>変更数</th><th>変更前</th><th>変更後</th><th>メモ</th><th>操作</th>
+          <th>資機材</th><th>操作</th><th>利用者</th><th>日時</th><th>変更数</th><th>変更前</th><th>変更後</th><th>メモ</th><th>操作</th>
         </tr>
       </thead>
       <tbody>
@@ -780,9 +798,9 @@ function renderCsv() {
     ['tools', '工具一覧'],
     ['tool-loans', '工具持ち出し履歴'],
     ['current-loans', '現在持ち出し中の工具一覧'],
-    ['materials', '材料一覧'],
-    ['material-events', '材料在庫変更履歴'],
-    ['low-stock-materials', '在庫不足材料一覧'],
+    ['materials', '資機材一覧'],
+    ['material-events', '資機材在庫変更履歴'],
+    ['low-stock-materials', '在庫少の資機材一覧'],
     ['monthly-summary', '月間集計データ']
   ];
   return `
@@ -1094,9 +1112,9 @@ function renderToolCard(tool, options = {}) {
       <div class="actions">
         ${options.selectableBorrow ? `
           <button class="${selected ? 'selected-action' : ''}" data-action="toggle-borrow" data-id="${tool.id}">
-            ${selected ? '選択済み' : '選択'}
+            ${selected ? '複数選択済み' : '複数選択'}
           </button>
-          <button data-action="borrow-one" data-id="${tool.id}">すぐ持ち出し</button>
+          <button data-action="borrow-one" data-id="${tool.id}">持ち出し</button>
         ` : ''}
         <button class="secondary" data-action="open-tool-history" data-id="${tool.id}">履歴</button>
         ${options.admin ? `
@@ -1275,7 +1293,7 @@ async function useMaterial(materialId) {
   state.materialUseDrafts[materialId] = 0;
   await refreshData();
   render();
-  showToast('材料使用を確定しました。');
+  showToast('資機材の使用を確定しました。');
 }
 
 async function restockMaterial(materialId, quantity, memo = '') {
@@ -1295,7 +1313,7 @@ async function restockMaterial(materialId, quantity, memo = '') {
 }
 
 async function undoMaterialEvent(eventId) {
-  if (!confirm('この材料履歴を取り消しますか？')) return;
+  if (!confirm('この資機材履歴を取り消しますか？')) return;
   await api(`/api/material-events/${eventId}/undo`, {
     method: 'POST',
     body: JSON.stringify({})
@@ -1303,7 +1321,7 @@ async function undoMaterialEvent(eventId) {
   await refreshData();
   await refreshMaterialEvents();
   render();
-  showToast('材料履歴を取り消しました。');
+  showToast('資機材履歴を取り消しました。');
 }
 
 async function downloadCsv(type) {
@@ -1340,14 +1358,14 @@ async function openHomeShortcut(shortcut) {
     state.tab = 'borrow';
   }
   if (shortcut === 'low-stock-materials') {
-    state.materialFilters = { q: '', status: '', category: '', lowStockOnly: 'true' };
+    state.materialFilters = { q: '', status: '', category: '', stockState: 'low' };
     state.tab = 'materials';
   }
   if (shortcut === 'checked-out-tools') {
     state.tab = 'currentStatus';
   }
   if (shortcut === 'materials') {
-    state.materialFilters = { q: '', status: '', category: '', lowStockOnly: '' };
+    state.materialFilters = { q: '', status: '', category: '', stockState: '' };
     state.tab = 'materials';
   }
   if (shortcut === 'problem-tools') {
@@ -1414,7 +1432,7 @@ app.addEventListener('click', async (event) => {
     if (action === 'close-restock-modal') return target.closest('.modal-backdrop')?.remove();
     if (action === 'edit-material') state.editingMaterialId = id;
     if (action === 'cancel-material-edit') state.editingMaterialId = null;
-    if (action === 'delete-material' && confirm('この材料を削除しますか？')) await api(`/api/materials/${id}`, { method: 'DELETE' });
+    if (action === 'delete-material' && confirm('この資機材を削除しますか？')) await api(`/api/materials/${id}`, { method: 'DELETE' });
     if (action === 'load-material-events') await refreshMaterialEvents();
     if (action === 'undo-material-event') await undoMaterialEvent(id);
     if (action === 'load-report') await refreshReport();
@@ -1532,7 +1550,7 @@ app.addEventListener('submit', async (event) => {
         body: JSON.stringify(data)
       });
       state.editingMaterialId = null;
-      showToast('材料を保存しました。');
+      showToast('資機材を保存しました。');
     }
     if (form.dataset.form === 'restock') {
       const materialId = data.materialId;
